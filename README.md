@@ -1,6 +1,6 @@
 # DROP – Android
 
-Puzzlespiel (Remake-Idee von „Swing“, 1997). Das Spiel selbst ist eine HTML-Seite in `app/src/main/assets/index.html`, die Android-Hülle (`MainActivity.java`) zeigt sie im WebView und kümmert sich um Werbung, Einwilligung und Vibration.
+Puzzlespiel. Das Spiel selbst ist eine HTML-Seite in `app/src/main/assets/index.html`, die Android-Hülle (`MainActivity.java`) zeigt sie im WebView und kümmert sich um Werbung, Einwilligung und Vibration.
 
 ## Bauen (GitHub Actions)
 
