@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  AdMob-IDs. Bis du dein AdMob-Konto eingerichtet hast, stehen hier Googles offizielle TEST-IDs.
+  Mit Test-IDs siehst du "Test Ad"-Anzeigen und verdienst nichts, aber dein Konto ist sicher.
+  Vor dem Store-Release die drei Werte durch deine eigenen IDs aus AdMob ersetzen.
+  Niemals auf echte Anzeigen in der eigenen App tippen: das kann zur Kontosperre führen.
+-->
+<resources>
+    <string name="admob_app_id" translatable="false">ca-app-pub-3940256099942544~3347511713</string>
+    <string name="admob_rewarded_id" translatable="false">ca-app-pub-3940256099942544/5224354917</string>
+    <string name="admob_banner_id" translatable="false">ca-app-pub-3940256099942544/6300978111</string>
+</resources>
