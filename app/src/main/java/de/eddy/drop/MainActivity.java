@@ -108,12 +108,34 @@ public class MainActivity extends ComponentActivity {
                 JSONArray a = new JSONArray(json);
                 long[] p = new long[a.length()];
                 for (int i = 0; i < p.length; i++) p[i] = Math.max(0, Math.min(1000, a.getLong(i)));
-                Vibrator v = Build.VERSION.SDK_INT >= 31
-                    ? ((VibratorManager) getSystemService(Context.VIBRATOR_MANAGER_SERVICE)).getDefaultVibrator()
-                    : (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
-                if (v != null && v.hasVibrator()) v.vibrate(VibrationEffect.createWaveform(p, -1));
+                Vibrator v = vibrator();
+                if (v == null) return;
+                if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createWaveform(p, -1));
+                else v.vibrate(p, -1);
             } catch (Exception ignored) { }
         }
+        /** Ganz leichtes Feedback: "move" beim Spaltenwechsel, "land" beim Aufsetzen, "heavy" bei schweren Kugeln. */
+        @JavascriptInterface public void haptic(String kind) {
+            try {
+                Vibrator v = vibrator();
+                if (v == null) return;
+                boolean move = "move".equals(kind), heavy = "heavy".equals(kind);
+                if (Build.VERSION.SDK_INT >= 29) {
+                    v.vibrate(VibrationEffect.createPredefined(move ? VibrationEffect.EFFECT_TICK : heavy ? VibrationEffect.EFFECT_HEAVY_CLICK : VibrationEffect.EFFECT_CLICK));
+                } else if (Build.VERSION.SDK_INT >= 26) {
+                    v.vibrate(VibrationEffect.createOneShot(move ? 8 : heavy ? 30 : 18, move ? 50 : heavy ? 200 : 120));
+                } else {
+                    v.vibrate(move ? 8 : heavy ? 30 : 18);
+                }
+            } catch (Exception ignored) { }
+        }
+    }
+
+    private Vibrator vibrator() {
+        Vibrator v = Build.VERSION.SDK_INT >= 31
+            ? ((VibratorManager) getSystemService(Context.VIBRATOR_MANAGER_SERVICE)).getDefaultVibrator()
+            : (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+        return v != null && v.hasVibrator() ? v : null;
     }
 
     // ───────── Vollbild und Lebenszyklus ─────────

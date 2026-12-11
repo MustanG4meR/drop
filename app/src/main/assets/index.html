@@ -1102,7 +1102,7 @@ function syncDisp(dt) {
     if (d.sq > 0) d.sq = Math.max(0, d.sq - dt * 7);
     d.x = colX(x); d.y = ty - d.lift * c; });
   for (const id of disp.keys()) if (!seen.has(id)) disp.delete(id);
-  if (hit) S.land(hitW, hit, hitOn);
+  if (hit) { S.land(hitW, hit, hitOn); haptic(hitW >= 6 ? 'heavy' : 'land'); }
 }
 const arcH = (y0, y1, dist) => { const c = L.cell; return Math.max(c * .8, Math.min(c * (1.3 + .4 * dist), (y0 + y1) / 2 - L.yField - c * .3)); };
 function startFly(ev) {
@@ -1748,11 +1748,18 @@ function simAd(res) {
 function adFinish(ok) { clearInterval(adT); const r = adRes; adRes = null; if (adBack) show(adBack); if (r) r(ok); }
 onClick('adDone', () => adFinish(true)); onClick('adCancel', () => adFinish(false));
 // Im Hauptmenü vibriert die Demo im Hintergrund nicht, nur gezielte Rückmeldungen (any = true)
+// Ganz leichtes Feedback beim Verschieben und beim Aufsetzen einer Kugel (abschaltbar unter Optionen → Vibration)
+let hapT = 0;
+function haptic(kind) {
+  if (!opts.vib || mode === 'title') return;
+  const now = performance.now(); if (kind !== 'move' && now - hapT < 70) return; hapT = now; // mehrere Landungen auf einmal: nur ein Stoß
+  try { if (NATIVE && NATIVE.haptic) NATIVE.haptic(kind); else if (navigator.vibrate) navigator.vibrate(kind === 'move' ? 6 : kind === 'heavy' ? 28 : 16); } catch (e) {}
+}
 function buzz(p, any) { if (!opts.vib || (mode === 'title' && !any)) return; try { if (NATIVE && NATIVE.vibrate) NATIVE.vibrate(JSON.stringify(Array.isArray(p) ? p : [0, p])); else if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
 
 // ───────────────────────── Eingabe ─────────────────────────
 function colAt(cx) { const r = cv.getBoundingClientRect(); return Math.max(0, Math.min(7, Math.floor(((cx - r.left) / r.width * L.W - L.fx) / L.cell))); }
-function aimTo(c) { if (st.crane !== c) { st.crane = c; S.move(); } }
+function aimTo(c) { if (st.crane !== c) { st.crane = c; S.move(); haptic('move'); } }
 cv.addEventListener('pointerdown', e => { if (mode !== 'play') return; audio(); try { cv.setPointerCapture(e.pointerId); } catch (x) {} drag = true; aimTo(colAt(e.clientX)); e.preventDefault(); });
 cv.addEventListener('pointermove', e => { if (mode === 'play' && (drag || e.pointerType === 'mouse')) aimTo(colAt(e.clientX)); });
 cv.addEventListener('pointerup', e => { if (!drag) return; drag = false; if (mode !== 'play') return; const r = cv.getBoundingClientRect(); if (e.clientY > r.top - 40 && e.clientY < r.bottom + 40) playDrop(colAt(e.clientX)); });
@@ -1762,8 +1769,8 @@ window.addEventListener('keydown', e => {
   const k = e.key;
   if (k === 'Escape' || k === 'p' || k === 'P') { if (window.__swBack()) e.preventDefault(); return; }
   if (mode !== 'play') return;
-  if (k === 'ArrowLeft' || k === 'a' || k === 'A') { const c = st.crane; KW.move(st, -1); if (c !== st.crane) S.move(); }
-  else if (k === 'ArrowRight' || k === 'd' || k === 'D') { const c = st.crane; KW.move(st, 1); if (c !== st.crane) S.move(); }
+  if (k === 'ArrowLeft' || k === 'a' || k === 'A') { const c = st.crane; KW.move(st, -1); if (c !== st.crane) { S.move(); haptic('move'); } }
+  else if (k === 'ArrowRight' || k === 'd' || k === 'D') { const c = st.crane; KW.move(st, 1); if (c !== st.crane) { S.move(); haptic('move'); } }
   else if (k === ' ' || k === 'ArrowDown' || k === 's' || k === 'S' || k === 'Enter') { if (e.repeat) return; audio(); playDrop(st.crane); }
   else return;
   e.preventDefault();
