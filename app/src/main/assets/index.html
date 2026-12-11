@@ -11,7 +11,7 @@
 <style>
 /* Layout: Ein-Bildschirm-Spiel. Hochformat: Anzeigen oben, Maschine mittig, Tasten unten.
    Querformat: Anzeigen links, Maschine mittig, Tasten rechts. Hauptmenü als eigener Vollbild-Screen.
-   Bewusst nur ein dunkler Look (Werkhalle 1997). Drei Farbstile setzen die Tokens per Skript um. */
+   Bewusst nur ein dunkler Look (alte Werkhalle). Drei Farbstile setzen die Tokens per Skript um. */
 :root {
   --iron: #0c0908; --iron-2: #171210; --iron-3: #241c18; --hazard: #d9a514; --hz-dark: #120d09;
   --led: #ffb02e; --teal: #35e0c8; --danger: #ff3b2a; --paper: #ece2d0; --muted: #a09180; --accent: #e8b71f; --tile: none; --glow: #3a1d0d;
@@ -347,7 +347,7 @@ hr { border: 0; height: 2px; background: #000; box-shadow: 0 1px 0 rgba(255,255,
 </div>
 
 <script>
-// Schwungwerk – reine Spiellogik ohne Grafik. Zustand ist komplett JSON-serialisierbar
+// DROP – reine Spiellogik ohne Grafik. Zustand ist komplett JSON-serialisierbar
 // (Undo, Speichern, späterer Godot-Port). Alle Regeln hängen an den Parametern in DEF.
 const KW = (() => {
   const COLS = 8;
@@ -622,8 +622,11 @@ const AU = { ctx: null, timer: null, step: 0, next: 0 };
 function audio() {
   if (AU.ctx) { if (AU.ctx.state === 'suspended') AU.ctx.resume(); return; }
   try {
-    const C = window.AudioContext || window.webkitAudioContext, a = AU.ctx = new C();
-    const comp = a.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 5; comp.attack.value = .004; comp.release.value = .2; comp.connect(a.destination);
+    const C = window.AudioContext || window.webkitAudioContext;
+    // „balanced“ gibt dem Handy einen größeren Ton-Puffer: keine Aussetzer (Knistern), kaum spürbare Verzögerung
+    let a; try { a = new C({ latencyHint: 'balanced' }); } catch (e) { a = new C(); } AU.ctx = a;
+    const master = a.createGain(); master.gain.value = .8; master.connect(a.destination);
+    const comp = a.createDynamicsCompressor(); comp.threshold.value = -14; comp.knee.value = 8; comp.ratio.value = 8; comp.attack.value = .003; comp.release.value = .25; comp.connect(master);
     AU.sfx = a.createGain(); AU.sfx.connect(comp);
     const lp = a.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 6000; lp.connect(comp);
     AU.mus = a.createGain(); AU.mus.connect(lp);
@@ -715,22 +718,22 @@ const BASS = [0, null, 0, 12, null, 0, 7, null, 0, null, 12, 0, null, 7, null, 1
 const TRACKS = { werk: { bpm: 126, fn: (...a) => sched(...a) }, nacht: { bpm: 108, fn: (...a) => schedNacht(...a) }, chip: { bpm: 140, fn: (...a) => schedChip(...a) } };
 function musicTick() {
   const a = AU.ctx; if (!a) return;
-  const tr = TRACKS[opts.track] || TRACKS.werk, sp = 60 / (tr.bpm + Math.min(18, (st ? st.level - 1 : 0) * 1.5)) / 4;
+  const tr = TRACKS[opts.track] || TRACKS.werk, lv = st && inGame() ? st.level - 1 : 0, sp = 60 / (tr.bpm + Math.min(18, lv * 1.5)) / 4;
   if (AU.next < a.currentTime) AU.next = a.currentTime + .05;
-  while (AU.next < a.currentTime + .16) { tr.fn(AU.step++, AU.next, sp); AU.next += sp; }
+  while (AU.next < a.currentTime + .3) { tr.fn(AU.step++, AU.next, sp); AU.next += sp; }
 }
 function sched(i, t, sp) {
-  const d = t - AU.ctx.currentTime, bus = 'mus', bar = i >> 4, s = i % 16, sec = 'ABAC'[(bar >> 3) % 4], ch = PROG[sec === 'C' ? 'C' : 'A'][bar % 4], tense = alarmLvl;
+  const d = t - AU.ctx.currentTime, bus = 'mus', bar = i >> 4, s = i % 16, sec = 'ABAC'[(bar >> 3) % 4], ch = PROG[sec === 'C' ? 'C' : 'A'][bar % 4], tense = mTense();
   const drums = sec !== 'C' || bar % 8 >= 6;
   if (drums) {
-    if (s % 4 === 0) { tone({ f: 165, f2: 42, ft: .12, t: .24, v: .85, d, bus }); noise({ f: 3200, type: 'bandpass', t: .012, v: .16, d, bus }); }
+    if (s % 4 === 0) { tone({ f: 165, f2: 42, ft: .12, t: .24, v: .7, d, bus }); noise({ f: 3200, type: 'bandpass', t: .012, v: .16, d, bus }); }
     if (s === 4 || s === 12) { noise({ f: 1900, type: 'bandpass', q: .7, t: .17, v: .34, d, bus, rev: .3 }); tone({ f: 210, f2: 150, t: .09, v: .12, d, bus }); }
     if (s % 4 === 2) noise({ f: 7600, type: 'highpass', t: .1, v: .07, d, bus });
     if (s % 2 === 1 || tense) noise({ f: 9500, type: 'highpass', t: .025, v: .03 + tense * .016, d, bus });
     if (s === 14 && bar % 4 === 3) noise({ f: 1500, f2: 5200, type: 'bandpass', t: .14, v: .16, d, bus, rev: .35 });
   } else if (s === 0) tone({ f: 165, f2: 42, t: .3, v: .6, d, bus });
   const bn = BASS[s];
-  if (bn != null) tone({ f: hz(ch[0] - 24 + bn), t: sp * .85, type: 'sawtooth', v: .15, d, bus, cut: 280 + 1000 * (.5 + .5 * Math.sin(bar * .6)) + tense * 700, cut2: 170, q: 10 });
+  if (bn != null) tone({ f: hz(ch[0] - 24 + bn), t: sp * .85, type: 'sawtooth', v: .15, d, bus, cut: 280 + 1000 * (.5 + .5 * Math.sin(bar * .6)) + tense * 700, cut2: 170, q: 6 });
   if (s === 0) ch.forEach(m => [-8, 8].forEach(det => tone({ f: hz(m), det, t: sp * 16, type: 'sawtooth', v: .02, d, bus, a: .4, hold: sp * 12, cut: sec === 'C' ? 900 + (bar % 8) * 180 : 1500, rev: .6 })));
   if (sec === 'B' && s % 2 === 0) tone({ f: hz([ch[0] + 12, ch[1] + 12, ch[2] + 12, ch[0] + 24][(s >> 1) % 4]), t: sp * 1.7, type: 'square', v: .032, d, bus, cut: 2800, rev: .35 });
   if (sec === 'C' && s % 8 === 0) tone({ f: hz(ch[2] + 24), t: sp * 7, type: 'triangle', v: .05, d, bus, rev: .75 });
@@ -738,18 +741,18 @@ function sched(i, t, sp) {
 // Nachtschicht: langsamer, dunkler, mehr Acid
 const PN = [[50, 53, 57], [46, 50, 53], [43, 46, 50], [45, 49, 52]], BN = [0, 0, 12, 0, 0, 10, 0, 7, 0, 0, 12, 0, 3, 0, 7, 10];
 function schedNacht(i, t, sp) {
-  const d = t - AU.ctx.currentTime, bus = 'mus', bar = i >> 4, s = i % 16, ch = PN[bar % 4], tense = alarmLvl, br = (bar >> 3) % 2;
+  const d = t - AU.ctx.currentTime, bus = 'mus', bar = i >> 4, s = i % 16, ch = PN[bar % 4], tense = mTense(), br = (bar >> 3) % 2;
   if (s % 4 === 0) tone({ f: 120, f2: 38, ft: .2, t: .4, v: .8, d, bus });
   if (s === 12 || (br && s === 4)) { noise({ f: 2600, type: 'bandpass', q: 2, t: .07, v: .22, d, bus, rev: .5 }); tone({ f: 420, t: .04, type: 'square', v: .05, d, bus }); }
   if (s % 4 === 3 || tense) noise({ f: 8800, type: 'highpass', t: .05, v: .045 + tense * .015, d: d + (s % 4 === 3 ? sp * .2 : 0), bus });
-  tone({ f: hz(ch[0] - 24 + BN[s]), t: sp * .9, type: 'sawtooth', v: .14, d, bus, cut: 220 + 1500 * (.5 + .5 * Math.sin(i * .045)) + tense * 600, cut2: 140, q: 15 });
+  tone({ f: hz(ch[0] - 24 + BN[s]), t: sp * .9, type: 'sawtooth', v: .14, d, bus, cut: 220 + 1500 * (.5 + .5 * Math.sin(i * .045)) + tense * 600, cut2: 140, q: 7 });
   if (s === 0) ch.forEach(m => tone({ f: hz(m - 12), t: sp * 16, type: 'triangle', v: .05, d, bus, a: .6, hold: sp * 12, rev: .7 }));
   if (s === 8 && bar % 2) tone({ f: hz(ch[2] + 24), t: sp * 8, type: 'sine', v: .06, d, bus, rev: .85 });
 }
 // 8-Bit: Chiptune mit Arpeggios
 const PC = [[60, 64, 67], [57, 60, 64], [53, 57, 60], [55, 59, 62]], MEL = [12, null, 7, null, 9, 7, 4, null, 5, null, 4, 2, 0, null, 2, 4];
 function schedChip(i, t, sp) {
-  const d = t - AU.ctx.currentTime, bus = 'mus', bar = i >> 4, s = i % 16, ch = PC[bar % 4], tense = alarmLvl;
+  const d = t - AU.ctx.currentTime, bus = 'mus', bar = i >> 4, s = i % 16, ch = PC[bar % 4], tense = mTense();
   if (s % 4 === 0) tone({ f: 130, f2: 50, t: .1, type: 'square', v: .22, d, bus, cut: 900 });
   if (s === 4 || s === 12) noise({ f: 5000, type: 'bandpass', t: .07, v: .14, d, bus });
   if (s % 2 === 1 || tense) noise({ f: 10000, type: 'highpass', t: .02, v: .03, d, bus });
@@ -757,7 +760,15 @@ function schedChip(i, t, sp) {
   tone({ f: hz(ch[s % 3] + 12 + (s >= 8 ? 12 : 0)), t: sp * .8, type: 'square', v: .028, d, bus, cut: 4000 });
   const m = MEL[(s + (bar % 2) * 3) % 16]; if (bar % 4 >= 2 && m != null) tone({ f: hz(ch[0] + 12 + m), t: sp * 1.8, type: 'square', v: .04, d, bus, cut: 3000, rev: .25 });
 }
-function musicOn(on) { clearInterval(AU.timer); AU.timer = null; if (on && AU.ctx && opts.musicVol > 0) { AU.step = 0; AU.next = 0; AU.timer = setInterval(musicTick, 25); } }
+// Die Musik läuft durchgehend (Menü, Spiel, Pause) und wird nur angehalten, wenn die App in den Hintergrund geht.
+// Beim Wiedereinschalten geht sie an der gleichen Stelle weiter, statt von vorn zu beginnen.
+const inGame = () => mode === 'play' || mode === 'pause' || mode === 'over' || mode === 'chance';
+const mTense = () => mode === 'play' ? alarmLvl : 0;
+function musicOn(on) {
+  if (!on) { clearInterval(AU.timer); AU.timer = null; return; }
+  if (AU.timer || !AU.ctx) return;
+  AU.next = 0; AU.timer = setInterval(musicTick, 40);
+}
 
 // ───────────────────────── Texturen und Zeichenhelfer ─────────────────────────
 function noiseTile(S, seed, pal) {
@@ -1304,7 +1315,7 @@ function drawCannon(g) {
   // Laufkatze auf dem Träger
   g.fillStyle = '#18120f'; rr(g, x - c * .4, y - c * .2, c * .8, c * .4, c * .05); g.fill(); g.strokeStyle = '#000'; g.lineWidth = 1.5; g.stroke();
   for (const s of [-1, 1]) { const wg = g.createRadialGradient(x + s * c * .25 - 2, y - 2, 1, x + s * c * .25, y, c * .1); wg.addColorStop(0, '#9a8e84'); wg.addColorStop(1, '#0d0a09'); g.fillStyle = wg; g.beginPath(); g.arc(x + s * c * .25, y, c * .1, 0, 7); g.fill(); }
-  // Glockenförmiges Gehäuse wie beim Original, färbt sich gelb oder rot bei Gefahr
+  // Glockenförmiges Gehäuse, färbt sich gelb oder rot bei Gefahr
   const base = lvl === 2 ? [[255, 80, 50], [150, 22, 10], [40, 4, 2]] : lvl === 1 ? [[255, 220, 80], [170, 128, 10], [50, 36, 2]] : [[170, 155, 142], [92, 78, 68], [26, 21, 18]];
   const mix = (a, k) => `rgb(${a.map(v => Math.round(v * (.62 + .38 * k))).join(',')})`;
   const t0 = y + c * .12, t1 = L.yHeld - c * .12, wt = c * .34, wb = c * .56;
@@ -1468,12 +1479,12 @@ function startGame(m, resume) {
   if (!resume && opts.startBomb && isOwned('special', 'startbomb')) st.held = { id: st.nextId++, k: 'bomb', c: 0, w: 0 };
   mode = 'play'; layout(); resetView(); show(null); musicOn(true); cv.focus({ preventScroll: true });
 }
-function pause() { if (mode !== 'play') return; mode = 'pause'; musicOn(false); show('sPause'); }
+function pause() { if (mode !== 'play') return; mode = 'pause'; show('sPause'); }
 function resume() { if (mode !== 'pause') return; mode = 'play'; show(null); musicOn(true); cv.focus({ preventScroll: true }); }
 let prog = Object.assign({ best: 0, level: 1, clears: 0 }, store.get('sw-prog', {}));
 function bumpProg() { prog.best = Math.max(prog.best, st.score); prog.level = Math.max(prog.level, st.level); store.set('sw-prog', prog); }
 async function gameOver() {
-  const g = gen; mode = 'over'; musicOn(false); store.del('sw-save');
+  const g = gen; mode = 'over'; store.del('sw-save');
   const rec = !st.lab && st.score > (best[gameMode] || 0); if (rec) { best[gameMode] = st.score; store.set('sw-best2', best); }
   S.warn2(); flash = .3; flashCol = '255,40,20';
   await sleep(380); if (g !== gen) return;
@@ -1488,7 +1499,7 @@ async function gameOver() {
 }
 // Noch eine Chance: nach dem Überlaufen, einmal pro Runde, gegen ein Belohnungsvideo
 let chanceRes = null;
-function offerChance() { return new Promise(res => { chanceRes = res; mode = 'chance'; musicOn(false); $('cStatus').textContent = ''; S.warn1(); show('sChance'); }); }
+function offerChance() { return new Promise(res => { chanceRes = res; mode = 'chance'; $('cStatus').textContent = ''; S.warn1(); show('sChance'); }); }
 function doRevive() {
   const ids = KW.revive(st, 2);
   ids.forEach((id, i) => ghost(id, 'pop', i * .02));
@@ -1497,9 +1508,11 @@ function doRevive() {
   store.set('sw-save', st); cv.focus({ preventScroll: true });
 }
 function openSheet(name) {
-  if (mode === 'play') { mode = 'pause'; musicOn(false); }
+  if (mode === 'play') mode = 'pause';
   sheetBack = curSheet && !SUBS.includes(curSheet) ? curSheet : (mode === 'title' ? 'sTitle' : mode === 'over' ? 'sOver' : 'sPause');
-  if (name === 'sLab') { labState = Object.assign({}, KW.DEF, mode === 'title' ? rules : P); fillLab(); fillProfiles(); $('pStatus').textContent = ''; }
+  if (name === 'sLab') { labState = Object.assign({}, KW.DEF, mode === 'title' ? rules : P); fillLab(); fillProfiles(); $('pStatus').textContent = '';
+    // Geänderte Regeln starten eine laufende Runde neu: das soll vorher klar sein
+    $('lApply').textContent = mode === 'pause' && !tut ? 'Übernehmen und neu starten' : 'Übernehmen'; }
   else if (name === 'sOpt') fillOpt();
   else if (name === 'sShop') { fillShop(); store.set('sw-seen', unlockedCount()); }
   else if (name === 'sPriv') $('privTxt').innerHTML = legalPriv();
@@ -1680,7 +1693,7 @@ for (const b of document.querySelectorAll('[data-vol]')) b.addEventListener('cli
   const k = b.dataset.vol === 'music' ? 'musicVol' : 'sfxVol'; opts[k] = Math.max(0, Math.min(10, opts[k] + +b.dataset.d)); saveOpts(); vol(); fillOpt(); S.ui(); });
 $('oCrt').addEventListener('change', e => { opts.crt = e.target.checked; saveOpts(); });
 $('oShake').addEventListener('change', e => { opts.shake = e.target.checked; saveOpts(); });
-$('oVib').addEventListener('change', e => { opts.vib = e.target.checked; saveOpts(); if (opts.vib) buzz(40); });
+$('oVib').addEventListener('change', e => { opts.vib = e.target.checked; saveOpts(); if (opts.vib) buzz(40, true); });
 onClick('oPrivacy', () => { try { NATIVE.showPrivacyOptions(); } catch (e) {} });
 function applyTheme() {
   T = THEMES[opts.theme];
@@ -1734,7 +1747,8 @@ function simAd(res) {
 }
 function adFinish(ok) { clearInterval(adT); const r = adRes; adRes = null; if (adBack) show(adBack); if (r) r(ok); }
 onClick('adDone', () => adFinish(true)); onClick('adCancel', () => adFinish(false));
-function buzz(p) { if (!opts.vib) return; try { if (NATIVE && NATIVE.vibrate) NATIVE.vibrate(JSON.stringify(Array.isArray(p) ? p : [0, p])); else if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
+// Im Hauptmenü vibriert die Demo im Hintergrund nicht, nur gezielte Rückmeldungen (any = true)
+function buzz(p, any) { if (!opts.vib || (mode === 'title' && !any)) return; try { if (NATIVE && NATIVE.vibrate) NATIVE.vibrate(JSON.stringify(Array.isArray(p) ? p : [0, p])); else if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
 
 // ───────────────────────── Eingabe ─────────────────────────
 function colAt(cx) { const r = cv.getBoundingClientRect(); return Math.max(0, Math.min(7, Math.floor(((cx - r.left) / r.width * L.W - L.fx) / L.cell))); }
@@ -1761,8 +1775,8 @@ onClick('tCont', () => { const sv = store.get('sw-save', null); if (sv && sv.col
 onClick('tTut', startTut); onClick('tShop', () => openSheet('sShop'));
 if (!EXTRAS) { const r1 = $('tTut').parentNode, r2 = $('tLab').parentNode; $('tShop').hidden = true; r1.append($('tLab'), $('tOpt')); r2.remove(); r1.classList.add('three'); }
 // Der erste Fingertipp schaltet den Ton frei (Browser-Regel); im Hauptmenü läuft dann Musik
-document.addEventListener('pointerdown', () => { audio(); if (mode === 'title' && !AU.timer) setTimeout(() => { if (mode === 'title' && !AU.timer) musicOn(true); }, 60); }, true);
-window.__swResume = () => { try { if (AU.ctx) AU.ctx.resume(); } catch (e) {} if (mode === 'title') musicOn(true); }; onClick('tLab', () => openSheet('sLab')); onClick('tOpt', () => openSheet('sOpt'));
+document.addEventListener('pointerdown', () => { audio(); musicOn(true); }, true);
+window.__swResume = () => { try { if (AU.ctx) AU.ctx.resume(); } catch (e) {} musicOn(true); }; onClick('tLab', () => openSheet('sLab')); onClick('tOpt', () => openSheet('sOpt'));
 onClick('lPriv', () => openSheet('sPriv')); onClick('lImp', () => openSheet('sImp'));
 onClick('pResume', resume); onClick('pRestart', () => (tut ? startTut() : startGame(gameMode))); onClick('pTut', startTut); onClick('pLab', () => openSheet('sLab')); onClick('pOpt', () => openSheet('sOpt')); onClick('pMenu', toTitle);
 onClick('oAgain', () => startGame(gameMode)); onClick('oMenu', toTitle);
@@ -1788,6 +1802,7 @@ function frame(ts) {
 }
 function boot(data) {
   applyTheme();
+  audio(); // In der Android-App darf der Ton sofort starten, im Browser erst nach dem ersten Fingertipp
   toTitle();
   if (data && data.st && data.st.cols && !data.st.over && data.st.mode !== 'tut') { startGame(data.st.mode, data.st); pause(); }
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { SPR.clear(); if (st) layout(); });
