@@ -121,6 +121,7 @@ h3 { margin: 6px 0 0; font: 800 1rem/1.2 var(--f-cond); letter-spacing: .1em; te
 p { margin: 0; }
 .btns { display: flex; flex-direction: column; gap: 8px; }
 .btns.rowy { flex-direction: row; flex-wrap: wrap; } .btns.rowy .btn { flex: 1 1 120px; }
+.btns.rowy.three .btn { flex: 1 1 80px; padding-left: 6px; padding-right: 6px; }
 .btn { position: relative; font: 800 1.05rem/1 var(--f-cond); letter-spacing: .1em; text-transform: uppercase; padding: 14px 16px; border-radius: 4px; border: 2px solid #000;
   cursor: pointer; color: var(--paper); background: linear-gradient(#3a2f29, #191412); text-shadow: 0 1px 0 #000;
   box-shadow: inset 0 1px 0 rgba(255,255,255,.18), inset 0 -2px 0 rgba(0,0,0,.5), 0 3px 6px rgba(0,0,0,.5); }
@@ -594,6 +595,9 @@ const THEMES = {
 const cv = $('cv'), ctx = cv.getContext('2d');
 
 let opts = Object.assign({ musicVol: 6, sfxVol: 8, aim: true, speed: 1, theme: 'rost', crt: true, shake: true, vib: true, ballStyle: 'std', track: 'werk', startBomb: false }, store.get('sw-opts', {}));
+// Version 1.0: ohne Werbung, ohne Werkstatt und ohne „Noch eine Chance“. Für das spätere Update mit Werbung EXTRAS auf true setzen.
+const EXTRAS = false;
+if (!EXTRAS) Object.assign(opts, { ballStyle: 'std', track: 'werk', startBomb: false });
 delete opts.undo;
 if (opts.sfx === false) opts.sfxVol = 0; if (opts.music === false) opts.musicVol = 0; delete opts.sfx; delete opts.music;
 if (!THEMES[opts.theme]) opts.theme = 'rost';
@@ -665,6 +669,8 @@ function noise(o) {
   env(g, t, o); src.connect(g); out(g, o.bus, o.rev); s.start(t, Math.random() * 1.2); s.stop(t + o.t + .05);
 }
 const fx = fn => (...a) => { if (opts.sfxVol > 0 && AU.ctx && mode !== 'title') fn(...a); };
+// Tasten klingen überall, auch im Hauptmenü (dort sind nur die Demo-Geräusche stumm)
+const fxu = fn => (...a) => { if (opts.sfxVol > 0 && AU.ctx) fn(...a); };
 const S = {
   move: fx(() => { tone({ f: 420, f2: 300, t: .05, type: 'square', v: .03, cut: 1800 }); noise({ f: 1200, type: 'bandpass', t: .03, v: .03 }); }),
   drop: fx(() => { noise({ f: 2800, f2: 400, type: 'bandpass', q: 1.4, t: .14, v: .12 }); tone({ f: 320, f2: 110, t: .09, type: 'square', v: .05, cut: 1400 }); }),
@@ -698,7 +704,7 @@ const S = {
   collapse: fx(() => { noise({ f: 2200, f2: 55, t: 2.4, v: .8, dist: true, rev: .6 }); tone({ f: 75, f2: 20, t: 2.2, v: .75 });
     for (let i = 0; i < 11; i++) { const d = .05 + Math.random() * 1.5, f = 140 + Math.random() * 260; [1, 2.76, 5.4].forEach((m, k) => tone({ f: f * m, t: .4, type: 'triangle', v: .07 / (k + 1), d, rev: .4 })); }
     tone({ f: 440, f2: 38, t: 1.8, type: 'sawtooth', v: .08, d: .5, cut: 1400 }); }),
-  ui: fx(() => tone({ f: 720, t: .04, type: 'square', v: .05, cut: 3000 })),
+  ui: fxu(() => { tone({ f: 560, f2: 420, t: .05, type: 'square', v: .07, cut: 2600 }); noise({ f: 2400, type: 'bandpass', q: 2, t: .025, v: .05 }); }),
   dec: fx(() => tone({ f: 300, f2: 200, t: .08, type: 'triangle', v: .06 })) };
 
 // Musik: Industrial-Techno im Stil der späten 90er. Vier Teile à 8 Takte, Tempo steigt mit dem Level,
@@ -1215,7 +1221,7 @@ async function playDrop(col, demo) {
   if (tut && !demo) return tutAfter(tEv);
   if (st.over) {
     if (demo) return newDemo();
-    if (!st.revived) { const ok = await offerChance(); if (g !== gen) return; if (ok) return doRevive(); }
+    if (EXTRAS && !st.revived) { const ok = await offerChance(); if (g !== gen) return; if (ok) return doRevive(); }
     return gameOver();
   }
   if (!demo) { store.set('sw-save', st); if (buffer != null) { const b = buffer; buffer = null; playDrop(b); } }
@@ -1436,7 +1442,7 @@ function show(name) {
   curSheet = name; $('veil').hidden = !name; $('veil').classList.toggle('title', name === 'sTitle');
   for (const s of document.querySelectorAll('#veil > section')) s.hidden = s.id !== name;
   if (name) { $('veil').scrollTop = 0; const s = $(name); s.scrollTop = 0; const b = s.querySelector('.btn.go:not([hidden]), .mode'); if (b) b.focus({ preventScroll: true }); }
-  Ads.banner(name === 'sTitle');
+  if (EXTRAS) Ads.banner(name === 'sTitle');
   buttons();
 }
 function flush() { gen++; turn = false; buffer = null; const w = waiters; waiters = []; w.forEach(q => q.res()); }
@@ -1446,12 +1452,12 @@ function newDemo() {
   layout(); resetView(); demoT = 1.2;
 }
 function toTitle() {
-  endTut(); mode = 'title'; musicOn(false); newDemo();
+  endTut(); mode = 'title'; musicOn(true); newDemo();
   const sv = store.get('sw-save', null), ok = sv && sv.cols && !sv.over && sv.mode !== 'tut';
   $('tCont').hidden = !ok;
   $('bestK').textContent = fmt(best.klassik || 0); $('bestZ').textContent = fmt(best.zeit || 0);
   $('tutBadge').hidden = !!store.get('sw-tutdone', false);
-  $('shopBadge').hidden = unlockedCount() <= store.get('sw-seen', 0);
+  $('shopBadge').hidden = !EXTRAS || unlockedCount() <= store.get('sw-seen', 0);
   show('sTitle');
 }
 function startGame(m, resume) {
@@ -1476,7 +1482,7 @@ async function gameOver() {
   const s = st.stats, cells = [[fmt(st.score), 'Punkte'], [st.level, 'Level'], [st.drops, 'Kugeln'], [fmt(s.best), 'Beste Auflösung'], [s.maxChain, 'Längste Kette'], [s.throws, 'Würfe']];
   $('oStats').innerHTML = cells.map(q => `<div><b>${q[0]}</b><span>${q[1]}</span></div>`).join('');
   $('oSub').textContent = (rec ? 'Neuer Rekord · ' : 'Schicht beendet · ') + MODES[gameMode];
-  const nu = unlockedCount() > store.get('sw-seen', 0);
+  const nu = EXTRAS && unlockedCount() > store.get('sw-seen', 0);
   $('oNote').textContent = st.lab ? 'Laborrunde mit geänderten Regeln, zählt nicht für den Rekord.' : rec ? 'Das ist deine neue Bestmarke.' + (nu ? ' In der Werkstatt wartet etwas Neues.' : '') : (best[gameMode] ? 'Rekord: ' + fmt(best[gameMode]) + ' Punkte.' : '') + (nu ? ' In der Werkstatt wartet etwas Neues.' : '');
   show('sOver');
 }
@@ -1696,10 +1702,10 @@ function legalPriv() {
   const c = CONFIG;
   return `<p>Stand: ${c.privacyDate}. Hier steht, welche Daten beim Spielen von ${c.app} verarbeitet werden.</p>
   <h3>Verantwortlich</h3><p>${c.name}, ${c.street}, ${c.city}, ${c.country}. E-Mail: ${c.email}</p>
-  <h3>Spielstände und Einstellungen</h3><p>Rekorde, Spielstand, Einstellungen und Freischaltungen speichert die App nur auf deinem Gerät. Sie werden nicht an uns übertragen. Wir betreiben keine eigenen Server und es gibt kein Benutzerkonto. Löschst du die App oder ihre Daten, ist alles weg.</p>
-  <h3>Werbung (Google AdMob)</h3><p>Die App zeigt Werbung über Google AdMob, einen Dienst der Google Ireland Limited, Gordon House, Barrow Street, Dublin 4, Irland. Dabei kann Google Daten wie die Werbe-ID deines Geräts, die IP-Adresse, Geräte- und App-Informationen sowie Interaktionen mit Anzeigen verarbeiten, um Werbung auszuliefern, zu messen und Betrug zu verhindern.</p>
+  <h3>Spielstände und Einstellungen</h3><p>Rekorde, Spielstand und Einstellungen speichert die App nur auf deinem Gerät. Sie werden nicht an uns übertragen. Wir betreiben keine eigenen Server und es gibt kein Benutzerkonto. Löschst du die App oder ihre Daten, ist alles weg.</p>
+  ${(typeof EXTRAS !== 'undefined' && EXTRAS) ? `<h3>Werbung (Google AdMob)</h3><p>Die App zeigt Werbung über Google AdMob, einen Dienst der Google Ireland Limited, Gordon House, Barrow Street, Dublin 4, Irland. Dabei kann Google Daten wie die Werbe-ID deines Geräts, die IP-Adresse, Geräte- und App-Informationen sowie Interaktionen mit Anzeigen verarbeiten, um Werbung auszuliefern, zu messen und Betrug zu verhindern.</p>
   <p>Personalisierte Werbung gibt es nur mit deiner Einwilligung (Art. 6 Abs. 1 lit. a DSGVO), die beim ersten Start über das Einwilligungsfenster von Google abgefragt wird. Ohne Einwilligung zeigt Google nicht personalisierte Werbung, gestützt auf berechtigtes Interesse an der Finanzierung der kostenlosen App (Art. 6 Abs. 1 lit. f DSGVO). Deine Entscheidung kannst du jederzeit unter Optionen → „Datenschutz-Einstellungen für Werbung“ ändern.</p>
-  <p>Google kann Daten in die USA übermitteln. Google ist nach dem EU-US Data Privacy Framework zertifiziert. Mehr dazu: <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">policies.google.com/privacy</a> und <a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noopener">policies.google.com/technologies/partner-sites</a>.</p>
+  <p>Google kann Daten in die USA übermitteln. Google ist nach dem EU-US Data Privacy Framework zertifiziert. Mehr dazu: <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">policies.google.com/privacy</a> und <a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noopener">policies.google.com/technologies/partner-sites</a>.</p>` : '<h3>Kein Internet, keine Werbung</h3><p>Die App enthält keine Werbung, keine Analyse- oder Tracking-Dienste und hat keinen Zugriff auf das Internet. Es werden keine personenbezogenen Daten erhoben oder an uns oder Dritte übertragen.</p>'}
   <h3>Google Play</h3><p>Die App wird über Google Play vertrieben. Beim Herunterladen und bei Absturzberichten verarbeitet Google Daten in eigener Verantwortung nach der Datenschutzerklärung von Google.</p>
   <h3>Deine Rechte</h3><p>Du hast das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung, Datenübertragbarkeit und Widerspruch sowie das Recht auf Beschwerde bei einer Datenschutz-Aufsichtsbehörde. Wende dich dazu an die oben genannte E-Mail-Adresse.</p>
   <h3>Kinder</h3><p>Die App richtet sich an Personen ab 13 Jahren.</p>`;
@@ -1752,7 +1758,11 @@ onClick('bPause', () => (mode === 'pause' && curSheet === 'sPause' ? resume() : 
 onClick('bLab', () => openSheet('sLab'));
 onClick('mKlassik', () => startGame('klassik')); onClick('mZeit', () => startGame('zeit'));
 onClick('tCont', () => { const sv = store.get('sw-save', null); if (sv && sv.cols) startGame(sv.mode, sv); else startGame('klassik'); });
-onClick('tTut', startTut); onClick('tShop', () => openSheet('sShop')); onClick('tLab', () => openSheet('sLab')); onClick('tOpt', () => openSheet('sOpt'));
+onClick('tTut', startTut); onClick('tShop', () => openSheet('sShop'));
+if (!EXTRAS) { const r1 = $('tTut').parentNode, r2 = $('tLab').parentNode; $('tShop').hidden = true; r1.append($('tLab'), $('tOpt')); r2.remove(); r1.classList.add('three'); }
+// Der erste Fingertipp schaltet den Ton frei (Browser-Regel); im Hauptmenü läuft dann Musik
+document.addEventListener('pointerdown', () => { audio(); if (mode === 'title' && !AU.timer) setTimeout(() => { if (mode === 'title' && !AU.timer) musicOn(true); }, 60); }, true);
+window.__swResume = () => { try { if (AU.ctx) AU.ctx.resume(); } catch (e) {} if (mode === 'title') musicOn(true); }; onClick('tLab', () => openSheet('sLab')); onClick('tOpt', () => openSheet('sOpt'));
 onClick('lPriv', () => openSheet('sPriv')); onClick('lImp', () => openSheet('sImp'));
 onClick('pResume', resume); onClick('pRestart', () => (tut ? startTut() : startGame(gameMode))); onClick('pTut', startTut); onClick('pLab', () => openSheet('sLab')); onClick('pOpt', () => openSheet('sOpt')); onClick('pMenu', toTitle);
 onClick('oAgain', () => startGame(gameMode)); onClick('oMenu', toTitle);

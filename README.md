@@ -6,7 +6,6 @@ DROP ist ein Puzzlespiel für Android im Look einer alten Werkhalle. Du lässt n
 
 - **Klassisch** – in Ruhe planen
 - **Countdown** – drei Sekunden pro Kugel
-- **Werkstatt** – neue Kugeln, Musik und Extras freischalten
 - **Labor** – die Spielmechanik selbst einstellen
 
 [Datenschutz](docs/datenschutz.html) · [Impressum](docs/impressum.html)
